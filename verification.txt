@@ -1,70 +1,59 @@
 صندوق التواصل — الأستاذ خليل البلوشي
-نتائج التحقق — 9 أكتوبر 2026
+الإصدار 3 — 18 أكتوبر 2026
 
-26 اختبارًا للخادم و19 اختبارًا للواجهة: جميعها نجحت (45 حالة).
-الخادم: محاكاة SpreadsheetApp وDriveApp وCacheService وPropertiesService وLockService.
-الواجهة: Chromium 153 باستخدام Playwright، مع توجيه طلبات API إلى الخلفية المحاكية فقط.
-لم تُرسل اختبارات إلى الجدول الحقيقي أو إلى نشر Apps Script الحقيقي.
+21 اختبارًا للخادم + 19 اختبارًا للواجهة = 40 حالة ناجحة.
+الخادم اختُبر بمحاكاة خدمات Google، والواجهة في Chromium 153 باستخدام Playwright.
+لا تستخدم اختبارات الحفظ والرد الجدول الحقيقي أو ترسل رسائل إلى مستخدمي الموقع.
 
-شملت الاختبارات: الخصوصية، وعدم كشف الأسماء أو مفاتيح المتابعة للعامة، ورفض عمليات الإدارة بلا جلسة، وانتهاء الجلسات وإلغاؤها، وتعطيل المسارات القديمة، وترحيل السجلات مع الحفاظ عليها، وعدم النشر دون موافقة، وضبط نسخ السجل، وحفظ صورة الرد أثناء التعديل، وفحص الصور، وتحصين كتابة الخلايا من الصيغ، ومنع تكرار الإرسال، والبحث والتقسيم إلى صفحات، وحفظ المسودات، والعرض النصي الآمن، وإرسال صورة مضغوطة وعرضها لصاحب الرمز، وفتح الصور وإغلاقها بلوحة المفاتيح، والأرشفة والاستعادة، وتبديل المظهر.
-اختُبر انقطاع استجابة الخادم بعد الحفظ ثم إعادة تحميل الصفحة وإعادة إرسال الطلب نفسه: لم يتكرر السجل.
-فُحص عدم تجاوز العرض الأفقي عند 360×800 و800×1280 و1280×800. فُحصت لقطات الواجهة بصريًا، كما نجح فحص صياغة JavaScript.
+تم التحقق من: نشر السؤال الجديد مباشرة في الإصدار 3، قراءة الزوار دون رمز، حفظ صلاحية السائل تلقائيًا في متصفحه، رفض انتحال السائل أو المعلم، إتاحة عدة ردود لكل طرف، بقاء الرسائل السابقة، معالجة انقطاع الاستجابة ثم إعادة الإرسال بعد تحميل الصفحة دون تكرار السؤال أو الرد، عرض الصور المضغوطة وتكبيرها، استمرار عرض الصورة عند تحديث محادثة لم تتغير، حفظ مسودات المعلم خلال البحث والانتقال، إخفاء الرسائل وإظهارها والأرشفة والاستعادة، وعدم نشر الرسائل القديمة الخاصة.
 
-المعاينات المرفقة تعرض بيانات تجريبية فقط.
-التشغيل الفعلي بعد نشر Google يحتاج التأكد من صلاحيات الحساب والجدول وDrive وخيارات إتاحة التطبيق. لم يُنفذ النشر من هذه المحادثة.
-لا يمثل نجاح هذه الاختبارات تدقيقًا أمنيًا مستقلاً أو اختبار أحمال واسعًا؛ حدود التشغيل مذكورة في الدليل.
+مقاسات فحص الواجهة: 360×800، 414×896، 800×1280، 1280×800، 1920×1080. لا تجاوز أفقي، وارتفاع التطبيق يلائم الشاشة. فُحصت لقطات الهاتف والحاسب بصريًا. لا أخطاء JavaScript غير معالجة في المتصفح خلال الاختبارات.
 
+اختُبر التوافق مع الإصدار 2: قراءة المنشور ودخول الإدارة والرد الأساسي، وتنبيه المعلم إلى تحديث الخادم. أثناء التحقق قبل النشر كان خادم Google الحقيقي بالإصدار 2 ومهيأً؛ رفع ملفات GitHub لا يغيّر Apps Script في حساب Google. يحتاج تفعيل المتابعة المتعددة إلى استبدال Code.gs ونشر إصدار جديد مرة واحدة.
 
-التصحيح الأخير: doGet يعيد حالة اتصال JSON دون أي ملفات HTML، مع فحص أعمدة الجدول وإكمالها قبل ترحيل السجلات. اختُبرت نقطة doPost وتغطية المسارات كاملة. الواجهة تظل على GitHub.
+هذه اختبارات وظيفية وليست تدقيقًا أمنيًا مستقلاً أو اختبار أحمال. لا توجد مزامنة لهوية السائل بين الأجهزة؛ مسح بيانات المتصفح يفقد صلاحية الرد وتبقى القراءة العامة متاحة. التحديث التلقائي للمحادثة كل دقيقة عندما تكون الصفحة ظاهرة والقارئ عند أحدث الرسائل؛ القراءة السابقة لا تقاطعها عملية تحديث تلقائي.
 
-السجل التفصيلي:
-PASS legacy migration preserves A:H and makes old records private
-PASS password is not stored in plaintext after setup
-PASS anonymous administrative operations are rejected
-PASS old unsafe get and delete routes are disabled
-PASS invalid password cannot log in
-PASS login issues an opaque session
-PASS admin can read legacy records without exposing receipt hashes
-PASS submission validates ticket timing and writes a stable ID
-PASS duplicate retry never writes a second row
-PASS duplicate ID cannot be used with another secret
-PASS private data and attachments are not available publicly
-PASS receipt authorizes tracking and image access
-PASS moderation publishes only approved question without private name
-PASS reply editing keeps existing image unless removed explicitly
-PASS stale version cannot overwrite a newer reply
-PASS private legacy record cannot be published
-PASS archive and restore preserve record and revoke publication
-PASS malformed and oversized images are rejected
-PASS formula prefixes are escaped before writing to Sheets
-PASS logout revokes server session
-PASS session expires after one hour
-PASS setup is idempotent and passwords rotate existing sessions
-PASS standalone health endpoint works without any HTML files
-PASS POST dispatcher returns JSON and rejects anonymous administrative requests
-PASS malformed POST JSON produces a controlled error
-PASS all required API routes are present in complete source
+السجلات التفصيلية:
+PASS visible initialization preserves legacy rows and privacy
+PASS new public question appears immediately with no teacher response
+PASS public read does not reveal secret or secret fingerprint
+PASS same-device secret allows asker clarification before response
+PASS anonymous and name-only impersonation are rejected
+PASS owner cannot choose teacher role
+PASS multiple teacher replies append rather than overwrite
+PASS asker reply after teacher updates pending state
+PASS message retry after lost response is idempotent
+PASS unauthorized image access cannot cross thread boundaries
+PASS moderation hides message and its image without deleting history
+PASS hidden message can be restored by the teacher
+PASS old private question and images remain inaccessible
+PASS legacy first teacher response remains supported
+PASS archive blocks public reads, images, and follow-up writes
+PASS restore republishes new public chat and preserves old privacy
+PASS public list cache invalidates after a new response
+PASS input validation rejects SVG and overlong text
+PASS pagination retrieves earlier messages without losing the question
+PASS guest cannot archive, publish, or moderate
+PASS logout revokes server authorization
+21 server checks passed.
 
-26 backend checks passed.
-
-PASS public pagination loads only twelve cards
-PASS public cards do not disclose sender names
-PASS next and previous page work
-PASS malicious HTML is rendered as text without script execution
-PASS submission returns private receipt and clears draft
-PASS receipt tracking displays pending state
-PASS private reply is available only through tracking
-PASS authorized image display and keyboard modal closing work
-PASS lost response retains original request and freezes editing
-PASS retry after reload prevents duplicate submissions
-PASS admin login and list work
-PASS search does not erase reply drafts
-PASS reply saves and updates card state
-PASS archive and restore work without deleting rows
-PASS dark mode toggle works
-PASS admin has no horizontal overflow at phone and tablet sizes
-PASS logout clears UI and revokes session
-PASS public UI has no horizontal overflow at phone and tablet sizes
+PASS public list displays questions and replies without a code
+PASS question HTML is safely displayed as literal text
+PASS public reader cannot impersonate the asker
+PASS new public question stores ownership automatically without showing a code
+PASS compressed image attachment loads, zooms, and persists on unchanged refresh
+PASS another browser can read the new question, with mobile back navigation
+PASS teacher sends multiple distinct replies instead of replacing the first
+PASS asker can reply directly to teacher within the same conversation
+PASS teacher and asker follow-up are visible to all visitors
+PASS ownership survives reload without a tracking code
+PASS retry after lost response and reload never duplicates a follow-up
+PASS search and switching threads preserve drafts
+PASS teacher can hide inappropriate messages from visitors
+PASS public and admin layouts fit phone, tablet, laptop and classroom screen sizes
+PASS light and dark themes work
+PASS new question retry after a lost response and reload is also idempotent
 PASS no uncaught browser JavaScript errors
-
+PASS updated design still reads published questions from v2 backend
+PASS legacy admin remains usable and clearly explains required server update
 19 browser checks passed.
