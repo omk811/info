@@ -21,7 +21,7 @@ function doGet() {
   const configured = !!PropertiesService.getScriptProperties().getProperty('ADMIN_HASH');
   return json_({
     success: true,
-    version: '3.0',
+    version: '4.0',
     configured: configured,
     message: configured ? 'نظام المراسلات يعمل — الأستاذ خليل البلوشي' : 'الكود مكتمل؛ شغّل setupSystem بعد إعداد ADMIN_PASSWORD.',
     website: 'https://omk811.github.io/info/',
@@ -54,6 +54,7 @@ function api(data) {
       case 'message': return chatMessage_(data);
       case 'messageImage': return chatImage_(data);
       case 'moderateMessage': auth_(data.token); return moderateMessage_(data);
+      case 'editReply': auth_(data.token); return editReply_(data);
       case 'publishThread': auth_(data.token); return publishThread_(data);
       case 'login': return login_(data);
       case 'logout': CacheService.getScriptCache().remove('session:' + sha_(data.token)); return ok_({});
@@ -138,7 +139,7 @@ function rows_() {
   ready_(); const s = sheet_(); const n = s.getLastRow();
   return n < 2 ? [] : s.getRange(2,1,n-1,HEADERS.length).getValues();
 }
-function ok_(value) { return Object.assign({success:true,version:'3.0',features:{conversations:true,publicQuestions:true}},value); }
+function ok_(value) { return Object.assign({success:true,version:'4.0',features:{conversations:true,publicQuestions:true,editReply:true,categoryStats:true}},value); }
 function fail_(code,message) { const err = new Error(message); err.code = code; throw err; }
 function error_(err) {
   if (!err.code) console.error('خطأ داخلي: ' + String(err.message).slice(0,160));
@@ -365,8 +366,8 @@ function chatList_(d) {
   const page=Math.max(1,Math.floor(Number(d.page)||1));
   const key='chatList:'+sha_(JSON.stringify([revision,admin,q,filter,page]));
   const cache=CacheService.getScriptCache(),cached=cache.get(key);if(cached)return JSON.parse(cached);
-  const rows=rows_(),stats={total:0,pending:0,replied:0,archived:0};
-  rows.forEach(function(r){if(bool_(r[C.ARCHIVED]))stats.archived++;else {stats.total++;if((r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student')stats.pending++;else stats.replied++;}});
+  const rows=rows_(),stats={total:0,pending:0,replied:0,archived:0,categories:{}};
+  rows.forEach(function(r){if(bool_(r[C.ARCHIVED]))stats.archived++;else {stats.total++;const cat=CATEGORIES.includes(r[C.CATEGORY])?r[C.CATEGORY]:'عام';stats.categories[cat]=(stats.categories[cat]||0)+1;if((r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student')stats.pending++;else stats.replied++;}});
   let list=rows.filter(r=>admin?(filter==='archived'?bool_(r[C.ARCHIVED]):!bool_(r[C.ARCHIVED])):eligible_(r));
   if(filter==='pending')list=list.filter(r=>(r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student');
   if(filter==='replied')list=list.filter(r=>(r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='teacher');
@@ -456,3 +457,6 @@ function publishThread_(d) {
     sheet_().getRange(record.row,1,1,HEADERS.length).setValues([r]);SpreadsheetApp.flush();rev_();return ok_({});
   });
 }
+
+// تعديل رد المعلم فقط، مع تحقق من النسخة السابقة لمنع ضياع تعديل متزامن.
+function editReply_(d){const text=text_(d.message,CONFIG.MAX_TEXT,true);return locked_(function(){auth_(d.token);uuid_(d.messageId);const record=record_(d.id),rows=messageRows_(),i=rows.findIndex(m=>m[0]===d.messageId&&m[1]===d.id&&m[3]==='teacher');if(i<0)fail_('NOT_FOUND','الرد غير موجود.');if(bool_(record.value[C.ARCHIVED]))fail_('ARCHIVED','المحادثة مؤرشفة.');if(Number(d.version)!==Number(record.value[C.VERSION]))fail_('CONFLICT','تغيرت المحادثة؛ حدّثها أولًا.');rows[i][4]=cell_(text);messagesSheet_().getRange(i+2,5).setValue(rows[i][4]);SpreadsheetApp.flush();syncChat_(record,rows);return ok_({});});}
