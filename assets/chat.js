@@ -9,7 +9,7 @@ function write(k,v,session=false){memory[k]=v;try{(session?sessionStorage:localS
 function remove(k,session=false){delete memory[k];try{(session?sessionStorage:localStorage).removeItem('khalil.chat.'+k);}catch{}}
 function parse(k,f,session=false){try{return JSON.parse(read(k,session))||f;}catch{return f;}}
 let vault=parse('owned',{}),seen=parse('seen',{}),drafts=parse(ADMIN?'adminDrafts':'drafts',{},ADMIN),pending=parse(ADMIN?'adminPending':'pending',{},ADMIN),pendingNew=parse('pendingNew',null);
-let v4Features={}, canHelpful=false;
+let v4Features={}, canHelpful=false; let ownedCheckBusy=false;
 let token='',expiryTimer,legacy=false,known=false,selected='',current=null,threads=[],messages=[],page=1,pages=1,filter='all',query='',listSeq=0,threadSeq=0,sending=false,hasEarlier=false,imageUrl='',lastFocus=null,ticket='',ticketAt=0,ticketPromise;
 function status(id,text,error=false){const n=$(id);if(n){n.textContent=text;n.classList.toggle('error',error);}}
 function uuid(){if(crypto.randomUUID)return crypto.randomUUID();const h=secret();return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32);}
@@ -84,3 +84,7 @@ $('publishButton').onclick=async()=>{if(!current||!confirm('نشر هذا الس
 async function attachmentPayload(input){const files=Array.from(input.files||[]);if(files.length>3||(!v4Features.multiImages&&files.length>1))throw Object.assign(new Error('اختر ثلاث صور كحد أقصى حسب دعم الخادم.'),{code:'IMAGE'});if(files.length<=1)return {image:await compressImage(files[0])};const images=[];for(const file of files)images.push(await compressImage(file,Math.floor(400*1024/files.length)));return {images};}
 async function markAnswer(type,m,value){const id=selected;try{await request({type,id,messageId:m.id,value,...creds(id)});if(id===selected)await refreshThread(false);}catch(e){status('composeStatus',e.message,true);}}
 function showPinned(items){let bar=$('pinnedAnswers');if(!bar){bar=el('div','notice');bar.id='pinnedAnswers';$('messages').before(bar);}bar.replaceChildren();bar.hidden=!items.length;for(const item of items){const line=el('div','','إجابة مثبتة: '+String(item.text||'').slice(0,180));bar.append(line);}}
+
+// Foreground notification only: no sensitive data in push or service worker.
+async function checkOwnedReplies(){if(ADMIN||ownedCheckBusy||document.hidden||!navigator.onLine||sending||!$('newDialog').hidden)return;ownedCheckBusy=true;try{const ids=Object.keys(vault).filter(id=>id!==selected).slice(0,10);if(!ids.length)return;for(const id of ids){const previous=vault[id]?.root;try{const d=await fetchThread(id);const next=normalized(d.data);if(!vault[id])continue;vault[id].root=next;if(next.lastRole==='teacher'&&previous&&next.updated!==previous.updated){const banner=$('replyNotice')||el('div','notice');banner.id='replyNotice';banner.setAttribute('role','status');banner.replaceChildren(document.createTextNode('وصل رد جديد من الأستاذ. '));const b=el('button','btn soft','عرض الرد');b.onclick=()=>{banner.remove();openThread(id);};banner.append(b);$('threadList').before(banner);}const i=threads.findIndex(t=>t.id===id);if(i>=0)threads[i]=next;}catch{}}saveVault();renderList();}finally{ownedCheckBusy=false;}}
+setInterval(checkOwnedReplies,120000);
