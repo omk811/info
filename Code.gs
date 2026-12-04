@@ -21,7 +21,7 @@ function doGet() {
   const configured = !!PropertiesService.getScriptProperties().getProperty('ADMIN_HASH');
   return json_({
     success: true,
-    version: '3.0',
+    version: '4.0',
     configured: configured,
     message: configured ? 'نظام المراسلات يعمل — الأستاذ خليل البلوشي' : 'الكود مكتمل؛ شغّل setupSystem بعد إعداد ADMIN_PASSWORD.',
     website: 'https://omk811.github.io/info/',
@@ -54,6 +54,9 @@ function api(data) {
       case 'message': return chatMessage_(data);
       case 'messageImage': return chatImage_(data);
       case 'moderateMessage': auth_(data.token); return moderateMessage_(data);
+      case 'pinReply': auth_(data.token); return markReply_(data,true);
+      case 'helpful': return markReply_(data,false);
+      case 'editReply': auth_(data.token); return editReply_(data);
       case 'publishThread': auth_(data.token); return publishThread_(data);
       case 'login': return login_(data);
       case 'logout': CacheService.getScriptCache().remove('session:' + sha_(data.token)); return ok_({});
@@ -138,7 +141,7 @@ function rows_() {
   ready_(); const s = sheet_(); const n = s.getLastRow();
   return n < 2 ? [] : s.getRange(2,1,n-1,HEADERS.length).getValues();
 }
-function ok_(value) { return Object.assign({success:true,version:'3.0',features:{conversations:true,publicQuestions:true}},value); }
+function ok_(value) { return Object.assign({success:true,version:'4.0',features:{conversations:true,publicQuestions:true,editReply:true,categoryStats:true,multiImages:true,pinReply:true,helpful:true}},value); }
 function fail_(code,message) { const err = new Error(message); err.code = code; throw err; }
 function error_(err) {
   if (!err.code) console.error('خطأ داخلي: ' + String(err.message).slice(0,160));
@@ -221,7 +224,7 @@ function add_(d) {
   ready_(); const name=text_(d.name||'متابع',CONFIG.MAX_NAME,true), note=text_(d.note,CONFIG.MAX_TEXT,true);
   const id=uuid_(d.requestId), secret=secret_(d.secret), device=device_(d), category=category_(d.category||'عام');
   if(d.website)fail_('VALIDATION','طلب غير صالح.');
-  const blob=imageBlob_(d.image);
+  const blob=imageInputs_(d);
   return locked_(function() {
     const s=sheet_(), rows=rows_();
     const duplicate=rows.find(function(r){return r[C.REQUEST]===id;});
@@ -234,9 +237,9 @@ function add_(d) {
     const raw=cache.get('ticket:'+sha_(d.ticket)), ticket=raw&&JSON.parse(raw);
     if(!ticket||ticket.device!==device||Date.now()-ticket.time<1200)fail_('TICKET','انتظر لحظة ثم حاول الإرسال مجددًا.');
     rate_('addGlobal',30,60); rate_('add:'+device,5,600);
-    const reference=storeImage_(blob), date=new Date();
+    const reference=storeImages_(blob), date=new Date();
     const r=[date,cell_(name),cell_(note),reference,'','','قيد المراجعة','',id,sha_(secret),d.consent===true,d.publicChat===true,date,1,false,category,id,d.publicChat===true,d.publicChat===true,1,'student',cell_(note.slice(0,100))];
-    try { s.appendRow(r); SpreadsheetApp.flush(); } catch(err) { if(reference.indexOf('drive:')===0)try{DriveApp.getFileById(reference.slice(6)).setTrashed(true);}catch(_){} throw err; }
+    try { s.appendRow(r); SpreadsheetApp.flush(); } catch(err) { trashImages_(reference); throw err; }
     cache.remove('ticket:'+sha_(d.ticket)); rev_();
     return ok_({id:id,receipt:id+'.'+secret});
   });
@@ -293,7 +296,7 @@ function image_(d) {
   else if(d.secret) { receipt_(d,r); if(bool_(r[C.ARCHIVED]))fail_('NOT_FOUND','الرسالة مغلقة.'); }
   else if(!eligible_(r)||!bool_(r[C.PUBLISH_IMAGES]))fail_('AUTH','الصورة غير متاحة للعامة.');
   if(['question','reply'].indexOf(d.which)<0)fail_('VALIDATION','طلب صورة غير صالح.');
-  const ref=String(r[d.which==='reply'?C.REPLY_IMAGE:C.IMAGE]||'');
+  const ref=imageRef_(r[d.which==='reply'?C.REPLY_IMAGE:C.IMAGE],d.index);
   if(!ref)fail_('NOT_FOUND','لا توجد صورة.');
   if(ref.indexOf('data:image/')===0) { imageBlob_(ref); return ok_({image:ref}); }
   if(ref.indexOf('drive:')!==0)fail_('IMAGE','صيغة صورة قديمة غير مدعومة؛ أعد رفعها من الإدارة.');
@@ -331,17 +334,19 @@ function archive_(d,value) {
 
 
 // ===== محادثات عامة متسلسلة؛ لا تغيير في خصوصية أي سجل قديم =====
-const MESSAGE_HEADERS = ['معرف الرسالة','معرف المحادثة','التاريخ','المرسل','النص','الصورة','معرف الطلب','مخفية'];
+const MESSAGE_HEADERS = ['معرف الرسالة','معرف المحادثة','التاريخ','المرسل','النص','الصورة','معرف الطلب','مخفية','مثبتة','مفيدة','تاريخ التعديل'];
 function messagesSheet_() {
   const ss=SpreadsheetApp.openById(CONFIG.SHEET_ID);
   let sheet=ss.getSheetByName('ردود المحادثات');
   if(!sheet){sheet=ss.insertSheet('ردود المحادثات');sheet.appendRow(MESSAGE_HEADERS);sheet.setFrozenRows(1);}
+  if(sheet.getMaxColumns()<MESSAGE_HEADERS.length)sheet.insertColumnsAfter(sheet.getMaxColumns(),MESSAGE_HEADERS.length-sheet.getMaxColumns());
+  if(sheet.getRange(1,9,1,3).getValues()[0][0]!==MESSAGE_HEADERS[8])sheet.getRange(1,9,1,3).setValues([MESSAGE_HEADERS.slice(8)]);
   return sheet;
 }
 function messageRows_() {
   const ss=SpreadsheetApp.openById(CONFIG.SHEET_ID),sheet=ss.getSheetByName('ردود المحادثات');
   if(!sheet||sheet.getLastRow()<2)return [];
-  return sheet.getRange(2,1,sheet.getLastRow()-1,8).getValues();
+  return sheet.getRange(2,1,sheet.getLastRow()-1,Math.min(sheet.getMaxColumns(),MESSAGE_HEADERS.length)).getValues();
 }
 function chatAccess_(d,r) {
   if(d.token){auth_(d.token);return 'admin';}
@@ -365,8 +370,8 @@ function chatList_(d) {
   const page=Math.max(1,Math.floor(Number(d.page)||1));
   const key='chatList:'+sha_(JSON.stringify([revision,admin,q,filter,page]));
   const cache=CacheService.getScriptCache(),cached=cache.get(key);if(cached)return JSON.parse(cached);
-  const rows=rows_(),stats={total:0,pending:0,replied:0,archived:0};
-  rows.forEach(function(r){if(bool_(r[C.ARCHIVED]))stats.archived++;else {stats.total++;if((r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student')stats.pending++;else stats.replied++;}});
+  const rows=rows_(),stats={total:0,pending:0,replied:0,archived:0,categories:{}};
+  rows.forEach(function(r){if(bool_(r[C.ARCHIVED]))stats.archived++;else {stats.total++;const cat=CATEGORIES.includes(r[C.CATEGORY])?r[C.CATEGORY]:'عام';stats.categories[cat]=(stats.categories[cat]||0)+1;if((r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student')stats.pending++;else stats.replied++;}});
   let list=rows.filter(r=>admin?(filter==='archived'?bool_(r[C.ARCHIVED]):!bool_(r[C.ARCHIVED])):eligible_(r));
   if(filter==='pending')list=list.filter(r=>(r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='student');
   if(filter==='replied')list=list.filter(r=>(r[C.LAST_ROLE]||(String(r[C.REPLY]||'').trim()?'teacher':'student'))==='teacher');
@@ -378,19 +383,19 @@ function chatList_(d) {
   return result;
 }
 function threadMessages_(r,children,admin) {
-  const messages=[{id:r[C.ID]+'/question',role:'student',text:String(r[C.NOTE]||''),date:iso_(r[C.DATE]),hasImage:!!r[C.IMAGE],which:'question',legacy:true}];
-  if(!bool_(r[C.CHAT])&&String(r[C.REPLY]||'').trim())messages.push({id:r[C.ID]+'/reply',role:'teacher',text:String(r[C.REPLY]),date:iso_(r[C.DATE]),hasImage:!!r[C.REPLY_IMAGE],which:'reply',legacy:true});
-  children.filter(m=>m[1]===r[C.ID]&&(admin||!bool_(m[7]))).forEach(m=>messages.push({id:m[0],role:m[3],text:String(m[4]||''),date:iso_(m[2]),hasImage:!!m[5],hidden:bool_(m[7]),legacy:false}));
+  const messages=[{id:r[C.ID]+'/question',role:'student',text:String(r[C.NOTE]||''),date:iso_(r[C.DATE]),hasImage:!!r[C.IMAGE],imageCount:imageCount_(r[C.IMAGE]),which:'question',legacy:true}];
+  if(!bool_(r[C.CHAT])&&String(r[C.REPLY]||'').trim())messages.push({id:r[C.ID]+'/reply',role:'teacher',text:String(r[C.REPLY]),date:iso_(r[C.DATE]),hasImage:!!r[C.REPLY_IMAGE],imageCount:imageCount_(r[C.REPLY_IMAGE]),which:'reply',legacy:true});
+  children.filter(m=>m[1]===r[C.ID]&&(admin||!bool_(m[7]))).forEach(m=>messages.push({id:m[0],role:m[3],text:String(m[4]||''),date:iso_(m[2]),hasImage:!!m[5],imageCount:imageCount_(m[5]),hidden:bool_(m[7]),pinned:bool_(m[8]),helpful:bool_(m[9]),edited:iso_(m[10]),legacy:false}));
   return messages;
 }
 function chatThread_(d) {
   const r=record_(d.id).value,access=chatAccess_(d,r),admin=access==='admin';
   let messages=threadMessages_(r,messageRows_(),admin);
-  if(access==='public'&&!bool_(r[C.PUBLISH_IMAGES]))messages.forEach(m=>m.hasImage=false);
+  if(access==='public'&&!bool_(r[C.PUBLISH_IMAGES]))messages.forEach(m=>{m.hasImage=false;m.imageCount=0;});
   let end=messages.length;
   if(d.before){const index=messages.findIndex(m=>m.id===d.before);if(index>=0)end=index;}
   const start=Math.max(0,end-40),n=chatSummary_(r,admin);
-  return ok_({data:n,messages:messages.slice(start,end),hasEarlier:start>0,canReply:admin||access==='owner',totalMessages:messages.length});
+  return ok_({data:n,messages:messages.slice(start,end),hasEarlier:start>0,canReply:admin||access==='owner',totalMessages:messages.length,pinned:messages.filter(m=>m.pinned&&!m.hidden).map(m=>({id:m.id,text:m.text})),canHelpful:access==='owner'&&eligible_(r)});
 }
 function validateTicket_(d) {
   const device=device_(d),cache=CacheService.getScriptCache();
@@ -411,7 +416,7 @@ function syncChat_(record,children) {
   sheet_().getRange(record.row,1,1,HEADERS.length).setValues([r]);SpreadsheetApp.flush();rev_();
 }
 function chatMessage_(d) {
-  const id=uuid_(d.id),requestId=uuid_(d.requestId),message=text_(d.message,CONFIG.MAX_TEXT,true),blob=imageBlob_(d.image);
+  const id=uuid_(d.id),requestId=uuid_(d.requestId),message=text_(d.message,CONFIG.MAX_TEXT,true),blob=imageInputs_(d);
   return locked_(function(){
     const record=record_(id),r=record.value,access=chatAccess_(d,r);
     if(access==='public')fail_('AUTH','يمكن لصاحب السؤال فقط إضافة رد من جهازه.');
@@ -419,9 +424,9 @@ function chatMessage_(d) {
     const rows=messageRows_(),duplicate=rows.find(m=>m[1]===id&&m[6]===requestId);
     if(duplicate){if(duplicate[3]!== (access==='admin'?'teacher':'student'))fail_('VALIDATION','معرف طلب مستخدم.');syncChat_(record,rows);return ok_({id:duplicate[0],duplicate:true});}
     if(access!=='admin')validateTicket_(d);
-    const image=storeImage_(blob),messageId=Utilities.getUuid();
-    const row=[messageId,id,new Date(),access==='admin'?'teacher':'student',cell_(message),image,requestId,false];
-    try{messagesSheet_().appendRow(row);SpreadsheetApp.flush();}catch(err){if(image)try{DriveApp.getFileById(image.slice(6)).setTrashed(true);}catch(_){}throw err;}
+    const image=storeImages_(blob),messageId=Utilities.getUuid();
+    const row=[messageId,id,new Date(),access==='admin'?'teacher':'student',cell_(message),image,requestId,false,false,false,''];
+    try{messagesSheet_().appendRow(row);SpreadsheetApp.flush();}catch(err){trashImages_(image);throw err;}
     rows.push(row);syncChat_(record,rows);
     if(access!=='admin')CacheService.getScriptCache().remove('ticket:'+sha_(d.ticket));
     return ok_({id:messageId});
@@ -433,7 +438,7 @@ function chatImage_(d) {
   if(d.which)return image_(d);
   uuid_(d.messageId);const message=messageRows_().find(m=>m[0]===d.messageId&&m[1]===r[C.ID]);
   if(!message||(bool_(message[7])&&access!=='admin'))fail_('NOT_FOUND','الصورة غير متاحة.');
-  const reference=String(message[5]||'');if(!reference.startsWith('drive:'))fail_('NOT_FOUND','لا توجد صورة.');
+  const reference=imageRef_(message[5],d.index);if(!reference.startsWith('drive:'))fail_('NOT_FOUND','لا توجد صورة.');
   const blob=DriveApp.getFileById(reference.slice(6)).getBlob(),bytes=blob.getBytes();
   if(bytes.length>CONFIG.MAX_IMAGE)fail_('IMAGE','الصورة أكبر من المسموح.');
   return ok_({image:'data:'+blob.getContentType()+';base64,'+Utilities.base64Encode(bytes)});
@@ -456,3 +461,13 @@ function publishThread_(d) {
     sheet_().getRange(record.row,1,1,HEADERS.length).setValues([r]);SpreadsheetApp.flush();rev_();return ok_({});
   });
 }
+
+// تعديل رد المعلم فقط، مع تحقق من النسخة السابقة لمنع ضياع تعديل متزامن.
+function editReply_(d){const text=text_(d.message,CONFIG.MAX_TEXT,true);return locked_(function(){auth_(d.token);uuid_(d.messageId);const record=record_(d.id),rows=messageRows_(),i=rows.findIndex(m=>m[0]===d.messageId&&m[1]===d.id&&m[3]==='teacher');if(i<0)fail_('NOT_FOUND','الرد غير موجود.');if(bool_(record.value[C.ARCHIVED]))fail_('ARCHIVED','المحادثة مؤرشفة.');if(Number(d.version)!==Number(record.value[C.VERSION]))fail_('CONFLICT','تغيرت المحادثة؛ حدّثها أولًا.');rows[i][4]=cell_(text);messagesSheet_().getRange(i+2,5).setValue(rows[i][4]);messagesSheet_().getRange(i+2,11).setValue(new Date());SpreadsheetApp.flush();syncChat_(record,rows);return ok_({});});}
+
+function imageInputs_(d){if(d.images===undefined)return d.image?[imageBlob_(d.image)]:[];if(!Array.isArray(d.images)||d.images.length>3||d.image)fail_('IMAGE','يمكن إرفاق ثلاث صور كحد أقصى.');return d.images.map(v=>{if(!v)fail_('IMAGE','صورة غير صالحة.');return imageBlob_(v);});}
+function storeImages_(blobs){const refs=[];try{for(const b of blobs)refs.push(storeImage_(b));return refs.join('|');}catch(e){trashImages_(refs.join('|'));throw e;}}
+function trashImages_(refs){String(refs||'').split('|').forEach(ref=>{if(ref.startsWith('drive:'))try{DriveApp.getFileById(ref.slice(6)).setTrashed(true);}catch(_){} });}
+function imageCount_(refs){return refs?String(refs).split('|').length:0;}
+function imageRef_(refs,index){const i=index===undefined?0:Number(index);if(!Number.isInteger(i)||i<0||i>2)fail_('IMAGE','رقم الصورة غير صالح.');return String(refs||'').split('|')[i]||'';}
+function markReply_(d,pin){return locked_(function(){const record=record_(d.id),r=record.value,access=chatAccess_(d,r);if(bool_(r[C.ARCHIVED])||(!pin&&(access!=='owner'||!eligible_(r)))||(pin&&access!=='admin'))fail_('AUTH','العملية غير متاحة.');uuid_(d.messageId);const rows=messageRows_(),i=rows.findIndex(m=>m[0]===d.messageId&&m[1]===d.id&&m[3]==='teacher'&&!bool_(m[7]));if(i<0)fail_('NOT_FOUND','الرد غير متاح.');const col=pin?9:10;messagesSheet_().getRange(i+2,col).setValue(d.value===true);SpreadsheetApp.flush();rev_();return ok_({});});}
