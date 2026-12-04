@@ -340,6 +340,7 @@ function messagesSheet_() {
   let sheet=ss.getSheetByName('ردود المحادثات');
   if(!sheet){sheet=ss.insertSheet('ردود المحادثات');sheet.appendRow(MESSAGE_HEADERS);sheet.setFrozenRows(1);}
   if(sheet.getMaxColumns()<MESSAGE_HEADERS.length)sheet.insertColumnsAfter(sheet.getMaxColumns(),MESSAGE_HEADERS.length-sheet.getMaxColumns());
+  if(sheet.getRange(1,9,1,3).getValues()[0][0]!==MESSAGE_HEADERS[8])sheet.getRange(1,9,1,3).setValues([MESSAGE_HEADERS.slice(8)]);
   return sheet;
 }
 function messageRows_() {
