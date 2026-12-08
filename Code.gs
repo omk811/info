@@ -67,6 +67,7 @@ function api(data) {
       case 'track': return track_(data);
       case 'image': return image_(data);
       case 'reply': return reply_(data);
+      case 'deleteThread': auth_(data.token); return deleteThread_(data);
       case 'archive': return archive_(data, true);
       case 'restore': return archive_(data, false);
       default: fail_('UNSUPPORTED','حدّث الصفحة إلى الإصدار الجديد.');
@@ -141,7 +142,7 @@ function rows_() {
   ready_(); const s = sheet_(); const n = s.getLastRow();
   return n < 2 ? [] : s.getRange(2,1,n-1,HEADERS.length).getValues();
 }
-function ok_(value) { return Object.assign({success:true,version:'4.0',features:{conversations:true,publicQuestions:true,editReply:true,categoryStats:true,multiImages:true,pinReply:true,helpful:true}},value); }
+function ok_(value) { return Object.assign({success:true,version:'4.0',features:{conversations:true,publicQuestions:true,editReply:true,categoryStats:true,multiImages:true,pinReply:true,helpful:true,deleteThread:true}},value); }
 function fail_(code,message) { const err = new Error(message); err.code = code; throw err; }
 function error_(err) {
   if (!err.code) console.error('خطأ داخلي: ' + String(err.message).slice(0,160));
@@ -471,3 +472,6 @@ function trashImages_(refs){String(refs||'').split('|').forEach(ref=>{if(ref.sta
 function imageCount_(refs){return refs?String(refs).split('|').length:0;}
 function imageRef_(refs,index){const i=index===undefined?0:Number(index);if(!Number.isInteger(i)||i<0||i>2)fail_('IMAGE','رقم الصورة غير صالح.');return String(refs||'').split('|')[i]||'';}
 function markReply_(d,pin){return locked_(function(){const record=record_(d.id),r=record.value,access=chatAccess_(d,r);if(bool_(r[C.ARCHIVED])||(!pin&&(access!=='owner'||!eligible_(r)))||(pin&&access!=='admin'))fail_('AUTH','العملية غير متاحة.');uuid_(d.messageId);const rows=messageRows_(),i=rows.findIndex(m=>m[0]===d.messageId&&m[1]===d.id&&m[3]==='teacher'&&!bool_(m[7]));if(i<0)fail_('NOT_FOUND','الرد غير متاح.');const col=pin?9:10;messagesSheet_().getRange(i+2,col).setValue(d.value===true);SpreadsheetApp.flush();rev_();return ok_({});});}
+
+// Delete the selected question and its conversation. Require administrator and current version.
+function deleteThread_(d){return locked_(function(){auth_(d.token);const record=record_(d.id);if(Number(d.version)!==Number(record.value[C.VERSION]))fail_('CONFLICT','تغيرت المحادثة؛ حدّثها قبل الحذف.');const rows=messageRows_();const children=[];rows.forEach((m,i)=>{if(m[1]===d.id)children.push(i+2);});sheet_().deleteRow(record.row);SpreadsheetApp.flush();rev_();if(children.length){const sheet=messagesSheet_();for(let i=children.length-1;i>=0;i--)sheet.deleteRow(children[i]);SpreadsheetApp.flush();}return ok_({});});}
