@@ -66,3 +66,29 @@ button,input,textarea,select{font-family:inherit}
 @media print{.app{display:block;width:100%;height:auto;max-width:none;margin:0;overflow:visible;box-shadow:none}.conversation,.thread-view,.messages{display:block;height:auto;overflow:visible}.message{max-width:95%;break-inside:avoid}.upgrade-tools{display:none!important}}
 
 .delete-note-bar{display:flex;align-items:center;gap:10px;padding:6px 16px;background:var(--paper);border-bottom:1px solid var(--line);flex:none;z-index:1}.delete-note{min-height:44px;padding:6px 15px;background:transparent;color:#a52c3c;border:1px solid currentColor;border-radius:9px;font-size:14px;font-weight:700}.delete-note:hover:not(:disabled){background:#a52c3c;color:white}.delete-note-bar span{font-size:12px;color:var(--muted)}:root[data-theme=dark] .delete-note{color:#ff9ba9}:root[data-theme=dark] .delete-note:hover:not(:disabled){color:white}@media(max-width:760px){.delete-note-bar{padding:4px 10px}}
+
+/* 4.3 — consistent, readable type scale on both public and teacher pages */
+:root{--reading-size:clamp(21px,calc(19px + .35vw),25px);--ui-size:17px;--secondary-size:15px;--title-size:23px}
+:root[data-reading=large]{--reading-size:clamp(25px,calc(23px + .4vw),30px);--ui-size:19px;--secondary-size:17px;--title-size:25px}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:var(--ui-size)}
+.brand strong,.chathead h1,.dialog h2{font-size:var(--title-size);line-height:1.55}
+.brand small,.chathead p,.rail-hint,.rail-status,.status-line,.counter-info,.end-mark,.compose-hint,.field-count,.delete-note-bar span{font-size:var(--secondary-size);line-height:1.7}
+.thread-name{font-size:calc(var(--ui-size) + 1px);line-height:1.7}
+.thread-text{font-size:var(--ui-size);line-height:1.8}
+.thread time,.tag,.count,.message-foot,.day,.private-tag{font-size:var(--secondary-size)}
+.speaker{font-size:var(--ui-size);font-weight:700}
+.body-text{font-size:var(--reading-size);font-weight:400;line-height:1.9}
+.message{max-width:min(94%,900px);padding:14px 18px 10px}
+.composer textarea,.dialog textarea{font-size:var(--reading-size);line-height:1.8}
+.dialog input,.dialog select,.dialog label,.dialog p,.privacy-note,.dialog-status,.searchbox input,.empty-chat p{font-size:var(--ui-size)}
+.btn,.filter,.upgrade-tools .btn,.moderate,.copy-reply,.delete-note,.image-load,.loadmore,.readonly .btn{font-size:var(--secondary-size);min-height:44px}
+.notice,.service,.compose-status,.readonly,.offline-note,.selected-image,.question-file{font-size:var(--secondary-size)}
+.brandbar,.chathead{flex-wrap:wrap}
+.brand,.chathead .grow{flex:1 1 120px}
+.thread-top{flex-wrap:wrap}
+.thread-name{flex:1 1 100px}
+.chathead p{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:760px){:root{--reading-size:21px;--title-size:21px;--ui-size:17px;--secondary-size:14px}:root[data-reading=large]{--reading-size:25px;--title-size:23px;--ui-size:19px;--secondary-size:16px}.message{max-width:96%;padding:11px 13px 8px}.brandbar,.chathead{gap:5px}.chathead .grow{flex:1 1 100px}.chathead h1{white-space:normal;overflow-wrap:anywhere}.chathead p{max-width:none}.thread-top{gap:3px 8px}.composer textarea{font-size:var(--reading-size)}.upgrade-tools{gap:5px}.rail-hint,.end-mark{font-size:var(--secondary-size)}}
+@media(max-height:480px) and (orientation:landscape){.brand small,.chathead p{display:none}}
+@media print{.body-text{font-size:15pt;line-height:1.8}}
