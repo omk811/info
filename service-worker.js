@@ -1,9 +1,10 @@
-const CACHE = 'info-shell-v5-0';
+const CACHE = 'info-shell-v5-1';
 const SHELL = [
   './index.html',
   './assets/chat.css?v=5.0',
   './assets/chat.js?v=5.0',
   './assets/upgrade.css?v=5.0',
+  './assets/design.css?v=5.1',
   './assets/upgrade.js?v=5.0',
   './manifest.webmanifest',
   './assets/app-icon.svg',
