@@ -7,6 +7,7 @@ function backend(file = require('path').resolve(__dirname, '../Code.gs')) {
     props = new Map(),
     cache = new Map(),
     files = new Map(),
+    mail = [],
     held = false;
   function makeSheet(name, data = [[]]) {
     let cells = data,
@@ -144,6 +145,7 @@ function backend(file = require('path').resolve(__dirname, '../Code.gs')) {
       base64Encode: (b) => Buffer.from(b).toString('base64'),
       base64Decode: (s) => Array.from(Buffer.from(s, 'base64')),
       newBlob: (b, type) => blob(Buffer.from(b), type),
+      formatDate: (d) => d.toISOString().slice(0, 10),
     },
     DriveApp: {
       createFolder: () => folder,
@@ -163,6 +165,12 @@ function backend(file = require('path').resolve(__dirname, '../Code.gs')) {
       }),
     },
     Logger: { log() {} },
+    MailApp: {
+      sendEmail(message) {
+        mail.push(message);
+      },
+      getRemainingDailyQuota: () => 100 - mail.length,
+    },
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(file, 'utf8'), context);
@@ -178,6 +186,7 @@ function backend(file = require('path').resolve(__dirname, '../Code.gs')) {
     call,
     init,
     legacy,
+    mail,
     sheets,
     props,
     files,

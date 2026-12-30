@@ -1,7 +1,8 @@
-/** صندوق التواصل — الأستاذ خليل البلوشي | الإصدار 5.0 · واجهة API 4.0
+/** صندوق التواصل — الأستاذ خليل البلوشي | الإصدار 6.0 «اسأل في عشر ثوانٍ» · واجهة API 4.0
  * جميع عمليات الإدارة تتطلب جلسة؛ الدوال المساعدة خاصة وتنتهي بشرطة سفلية.
  * ملف خادم كامل مستقل لواجهة GitHub: لا تحتاج إلى ملفات HTML هنا.
  * الإعداد: ADMIN_PASSWORD في الخصائص، ثم تشغيل setupSystem، ثم نشر إصدار جديد.
+ * تنبيه البريد: شغّل authorizeEmailNotify مرة واحدة من المحرر للموافقة على إرسال البريد.
  * لا تجعل جدول البيانات أو مجلد الصور عامًا.
  */
 const CONFIG = Object.freeze({
@@ -37,6 +38,8 @@ const HEADERS = [
   'عدد الرسائل',
   'آخر مرسل',
   'آخر رسالة',
+  'بريد التنبيه (سري)',
+  'آخر تنبيه بريدي',
 ];
 const C = {
   DATE: 0,
@@ -60,6 +63,8 @@ const C = {
   COUNT: 19,
   LAST_ROLE: 20,
   LAST_TEXT: 21,
+  NOTIFY_EMAIL: 22,
+  NOTIFIED_AT: 23,
 };
 const CATEGORIES = ['عام', 'القراءة', 'النصوص الأدبية', 'النحو والصرف', 'الإملاء', 'الأنشطة والاختبارات'];
 
@@ -102,6 +107,8 @@ function api(data) {
     switch (type) {
       case 'ownedUpdates':
         return ownedUpdates_(data);
+      case 'notifyEmail':
+        return notifyEmail_(data);
       case 'threads':
         return chatList_(data);
       case 'thread':
@@ -172,6 +179,18 @@ function setupSystem() {
     throw new Error('شغّل setupSystem من محرر Apps Script بالحساب الذي يملك النشر.');
   }
   return setupSystem_();
+}
+
+/** تشغيل يدوي مرة واحدة من المحرر للموافقة على صلاحية إرسال بريد التنبيه. */
+function authorizeEmailNotify() {
+  const active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  const effective = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!active || !effective || active !== effective) {
+    throw new Error('شغّل authorizeEmailNotify من محرر Apps Script بالحساب الذي يملك النشر.');
+  }
+  const remaining = MailApp.getRemainingDailyQuota();
+  Logger.log('صلاحية بريد التنبيه جاهزة. الحصة المتبقية اليوم: ' + remaining);
+  return { success: true, remaining: remaining };
 }
 
 function setupSystem_() {
@@ -255,6 +274,7 @@ function ok_(value) {
         helpful: true,
         deleteThread: true,
         ownedUpdates: true,
+        emailNotify: true,
       },
     },
     value
@@ -479,6 +499,8 @@ function add_(d) {
       1,
       'student',
       cell_(note.slice(0, 100)),
+      '',
+      '',
     ];
     try {
       s.appendRow(r);
@@ -607,6 +629,84 @@ function receipt_(d, r) {
   secret_(d.secret);
   if (!r[C.RECEIPT] || !equal_(r[C.RECEIPT], sha_(d.secret))) fail_('NOT_FOUND', 'رمز المتابعة غير صحيح.');
 }
+// ===== تنبيه البريد عند رد الأستاذ؛ البريد سري ولا يخرج في أي استجابة =====
+function validEmail_(value) {
+  if (typeof value !== 'string') fail_('VALIDATION', 'اكتب بريدًا إلكترونيًا صحيحًا.');
+  const email = value.trim().toLowerCase();
+  if (
+    email.length > 254 ||
+    /^[=+\-@]/.test(email) ||
+    !/^[^\s@]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)
+  )
+    fail_('VALIDATION', 'اكتب بريدًا إلكترونيًا صحيحًا.');
+  return email;
+}
+function notifyEmail_(d) {
+  const email = validEmail_(d.email);
+  if (d.device !== undefined) device_(d);
+  return locked_(function () {
+    const record = record_(d.id),
+      r = record.value;
+    receipt_(d, r); // صاحب السؤال وحده، بمفتاح جهازه
+    if (bool_(r[C.ARCHIVED])) fail_('ARCHIVED', 'أُغلقت هذه المحادثة.');
+    rate_('notifyGlobal', 30, 60);
+    rate_('notifyThread:' + d.id, 5, 600);
+    rate_('notifyMail:' + sha_(email), 5, 3600);
+    const existing = String(r[C.NOTIFY_EMAIL] || '').trim().toLowerCase();
+    if (existing === email) return ok_({ notify: true, already: true });
+    if (existing) fail_('VALIDATION', 'سُجّل بريد تنبيه لهذا السؤال من قبل.');
+    const sheet = sheet_();
+    if (!sheet.getRange(1, C.NOTIFY_EMAIL + 1).getValues()[0][0])
+      sheet.getRange(1, C.NOTIFY_EMAIL + 1, 1, 2).setValues([HEADERS.slice(C.NOTIFY_EMAIL)]);
+    sheet.getRange(record.row, C.NOTIFY_EMAIL + 1).setValue(email);
+    SpreadsheetApp.flush();
+    return ok_({ notify: true });
+  });
+}
+/** يُستدعى بعد حفظ رد الأستاذ فقط؛ فشله لا يفشل الرد أبدًا. */
+function notifyTeacherReply_(id) {
+  try {
+    const record = record_(id),
+      r = record.value,
+      email = String(r[C.NOTIFY_EMAIL] || '').trim().toLowerCase();
+    if (!email || bool_(r[C.ARCHIVED])) return;
+    validEmail_(email);
+    const last = new Date(r[C.NOTIFIED_AT]).getTime();
+    if (!isNaN(last) && Date.now() - last < 15 * 60 * 1000) return; // ردود متتابعة = بريد واحد
+    const props = PropertiesService.getScriptProperties(),
+      dayKey =
+        'NOTIFY_COUNT_' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd'),
+      sent = Number(props.getProperty(dayKey) || 0);
+    if (sent >= 80) return; // سقف يومي يحفظ حصة البريد
+    if (MailApp.getRemainingDailyQuota() < 1) return;
+    const link = 'https://omk811.github.io/info/#thread=' + id;
+    MailApp.sendEmail({
+      to: email,
+      name: 'الأستاذ خليل البلوشي',
+      subject: 'ردّ الأستاذ خليل على سؤالك',
+      body:
+        'أهلًا بك،\n\nردّ الأستاذ خليل البلوشي على سؤالك في صندوق التواصل.\n\nافتح المحادثة لقراءة الرد:\n' +
+        link +
+        '\n\nصندوق التواصل — الأستاذ خليل البلوشي · الصف الخامس',
+      htmlBody:
+        '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#fbf6ea;padding:24px;color:#17302b">' +
+        '<div style="max-width:520px;margin:auto;background:#fffdf7;border:1px solid #e7dcbd;border-top:5px solid #c9a227;border-radius:18px;padding:26px">' +
+        '<p style="margin:0 0 6px;color:#0a6b5e;font-weight:bold">صندوق التواصل</p>' +
+        '<h2 style="margin:0 0 12px;color:#064e4a">ردّ الأستاذ خليل على سؤالك</h2>' +
+        '<p style="line-height:1.9">أهلًا بك، وصل رد الأستاذ خليل البلوشي على سؤالك. افتح المحادثة لقراءته ومتابعة الحوار من جهازك.</p>' +
+        '<p style="text-align:center;margin:22px 0 8px"><a href="' +
+        link +
+        '" style="background:#064e4a;color:#ffe9a8;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:bold">افتح المحادثة</a></p>' +
+        '<p style="color:#5c6f68;font-size:13px;text-align:center">الأستاذ خليل البلوشي · الصف الخامس</p>' +
+        '</div></div>',
+    });
+    sheet_().getRange(record.row, C.NOTIFIED_AT + 1).setValue(new Date());
+    props.setProperty(dayKey, String(sent + 1));
+    SpreadsheetApp.flush();
+  } catch (err) {
+    console.error('تعذر إرسال تنبيه البريد: ' + String(err && err.message).slice(0, 160));
+  }
+}
 function track_(d) {
   const r = record_(d.id).value;
   receipt_(d, r);
@@ -646,7 +746,7 @@ function image_(d) {
 function reply_(d) {
   const reply = text_(d.reply, CONFIG.MAX_TEXT, true),
     blob = imageBlob_(d.image);
-  return locked_(function () {
+  const result = locked_(function () {
     auth_(d.token);
     const record = record_(d.id),
       r = record.value;
@@ -680,6 +780,8 @@ function reply_(d) {
     rev_();
     return ok_({ data: plain_(r) });
   });
+  notifyTeacherReply_(d.id);
+  return result;
 }
 function archive_(d, value) {
   return locked_(function () {
@@ -941,7 +1043,8 @@ function chatMessage_(d) {
     requestId = uuid_(d.requestId),
     message = text_(d.message, CONFIG.MAX_TEXT, true),
     blob = imageInputs_(d);
-  return locked_(function () {
+  let teacherReply = false;
+  const result = locked_(function () {
     const record = record_(id),
       r = record.value,
       access = chatAccess_(d, r);
@@ -980,9 +1083,12 @@ function chatMessage_(d) {
     }
     rows.push(row);
     syncChat_(record, rows);
+    teacherReply = access === 'admin';
     if (access !== 'admin') CacheService.getScriptCache().remove('ticket:' + sha_(d.ticket));
     return ok_({ id: messageId });
   });
+  if (teacherReply) notifyTeacherReply_(id);
+  return result;
 }
 function chatImage_(d) {
   const r = record_(d.id).value,

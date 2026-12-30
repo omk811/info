@@ -96,21 +96,39 @@ const { chromium } = require('playwright-core'),
     await page.press('#messageText', 'Enter');
     assert.equal(await page.inputValue('#messageText'), 'نص\n');
     await page.evaluate(() => openNew());
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'askText');
+    await page.fill('#askText', 'سؤال تجريبي');
+    await page.waitForSelector('#similarBox:not([hidden])');
     await page.setInputFiles(
-      '#newImage',
+      '#askImage',
       [1, 2, 3].map((i) => ({
         name: i + '.png',
         mimeType: 'image/png',
-        buffer: Buffer.from('iVBORw0KGgo=', 'base64'),
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64'),
       }))
     );
     assert.equal(await page.locator('.file-preview').count(), 3);
     await page.locator('.file-preview').nth(1).click();
     assert.equal(await page.locator('.file-preview').count(), 2);
-    await page.evaluate(() => {
-      closeNew();
-      back();
-    });
+    await page.fill('#askText', 'ما إعراب كلمة العلم في جملة العلم نافع؟');
+    b.tick(2000);
+    await page.click('#askSend');
+    await page.waitForSelector('#notifyCard:not([hidden])');
+    assert.equal(await page.textContent('#chatName'), 'طالب');
+    await page.fill('#notifyEmail', 'browser.test@example.com');
+    await page.click('#notifySend');
+    await page.waitForFunction(() =>
+      document.getElementById('notifyStatus').textContent.includes('تم')
+    );
+    const askedId = await page.evaluate(() => location.hash.match(/[a-f0-9-]{36}/)[0]);
+    const mailBefore = b.mail.length;
+    assert(
+      b.call({ type: 'message', id: askedId, token, message: 'العلم مبتدأ مرفوع.', requestId: b.uuid() })
+        .success
+    );
+    assert.equal(b.mail.length, mailBefore + 1);
+    assert.equal(b.mail[b.mail.length - 1].to, 'browser.test@example.com');
+    await page.evaluate(() => back());
     page.once('dialog', (dialog) => dialog.accept());
     await Promise.all([
       page.waitForEvent('load'),

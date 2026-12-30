@@ -170,7 +170,7 @@ async function request(d) {
     }
     if (!['2.0', '3.0', '4.0'].includes(data.version)) throw Error();
     v4Features = data.features || {};
-    for (const id of ['newImage', 'messageImage']) if ($(id)) $(id).multiple = !!v4Features.multiImages;
+    for (const id of ['newImage', 'messageImage', 'askImage']) if ($(id)) $(id).multiple = !!v4Features.multiImages;
     return data;
   } catch (e) {
     if (e.code) throw e;
@@ -587,7 +587,7 @@ async function openThread(id, setHash = true) {
   messages = [];
   threadSeq++;
   $('app').classList.add('is-open');
-  $('welcome').hidden = true;
+  if ($('welcome')) $('welcome').hidden = true;
   $('threadView').hidden = false;
   $('chatName').textContent = 'جارٍ فتح المحادثة…';
   $('chatSubtitle').textContent = '';
@@ -675,6 +675,7 @@ async function refreshThread(scroll = false, automatic = false) {
         !ADMIN || legacy || current.isPublic || !current.consent || current.archived || !current.reply;
     if (!unchanged || scroll) renderMessages(scroll);
     composerState(d.canReply);
+    maybeShowNotify();
     renderList();
     status('serviceStatus', '');
   } catch (e) {
@@ -711,7 +712,8 @@ function back() {
   $('app').classList.remove('is-open');
   history.replaceState(null, '', location.pathname + location.search);
   $('threadView').hidden = true;
-  $('welcome').hidden = false;
+  if ($('welcome')) $('welcome').hidden = false;
+  if ($('notifyCard')) $('notifyCard').hidden = true;
   $('messages').replaceChildren();
   clearImage();
   renderList();
@@ -815,14 +817,14 @@ function clearImage() {
 const previewUrls = new Map();
 function previewFiles(id) {
   const input = $(id),
-    question = id === 'newImage',
-    box = $(question ? 'newFileName' : 'selectedName');
+    question = id === 'newImage' || id === 'askImage',
+    box = $(id === 'askImage' ? 'askFiles' : question ? 'newFileName' : 'selectedName');
   (previewUrls.get(id) || []).forEach((url) => URL.revokeObjectURL(url));
   const urls = [];
   previewUrls.set(id, urls);
   box.replaceChildren();
   const files = Array.from(input.files);
-  $(question ? 'clearNewImage' : 'selectedImage').hidden = !files.length;
+  $(id === 'askImage' ? 'clearAskImage' : question ? 'clearNewImage' : 'selectedImage').hidden = !files.length;
   if (files.length > 3) {
     box.textContent = 'اختر ثلاث صور كحد أقصى.';
     return;
@@ -955,13 +957,21 @@ async function compressImage(file, limit = 400 * 1024) {
 }
 function freezeNew(frozen) {
   if ($('newCategory')) $('newCategory').disabled = frozen;
-  for (const id of ['newName', 'newText']) $(id).readOnly = frozen;
-  $('newAttach').disabled = frozen;
-  $('newImage').disabled = frozen;
-  $('clearNewImage').disabled = frozen;
+  for (const id of ['newName', 'newText', 'askName', 'askText']) if ($(id)) $(id).readOnly = frozen;
+  for (const id of ['newAttach', 'newImage', 'clearNewImage', 'askAttach', 'askImage', 'clearAskImage'])
+    if ($(id)) $(id).disabled = frozen;
+  document.querySelectorAll('#askCategories .chip, .chip.template').forEach((n) => (n.disabled = frozen));
 }
+const dialogOpen = () => !!($('newDialog') && !$('newDialog').hidden);
 function openNew() {
   if (ADMIN) return;
+  if ($('askForm')) {
+    if (selected) back();
+    $('askText').focus({ preventScroll: false });
+    $('askText').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    prepareTicket().catch((e) => status('askStatus', e.message, true));
+    return;
+  }
   lastFocus = document.activeElement;
   const saved = parse('newDraft', {});
   $('newName').value = pendingNew?.name || saved.name || read('firstName') || '';
@@ -976,19 +986,21 @@ function openNew() {
   prepareTicket().catch((e) => status('newStatus', e.message, true));
 }
 function closeNew() {
-  $('newDialog').hidden = true;
+  if ($('newDialog')) $('newDialog').hidden = true;
   lastFocus?.focus();
 }
 $('newQuestion')?.addEventListener('click', openNew);
 $('welcomeNew')?.addEventListener('click', openNew);
-$('closeNew').onclick = closeNew;
-$('newAttach').onclick = () => $('newImage').click();
-$('newImage').onchange = () => previewFiles('newImage');
-$('clearNewImage').onclick = () => {
-  $('newImage').value = '';
-  previewFiles('newImage');
-};
-$('newForm').oninput = () => {
+if ($('closeNew')) $('closeNew').onclick = closeNew;
+if ($('newAttach')) $('newAttach').onclick = () => $('newImage').click();
+if ($('newImage')) $('newImage').onchange = () => previewFiles('newImage');
+if ($('clearNewImage'))
+  $('clearNewImage').onclick = () => {
+    $('newImage').value = '';
+    previewFiles('newImage');
+  };
+if ($('newForm'))
+  $('newForm').oninput = () => {
   write(
     'newDraft',
     JSON.stringify({
@@ -997,9 +1009,10 @@ $('newForm').oninput = () => {
       category: $('newCategory')?.value || 'عام',
     })
   );
-  $('newCounter').textContent = $('newText').value.length.toLocaleString('ar-OM') + ' / ٢٠٠٠';
-};
-$('newForm').onsubmit = async (e) => {
+    $('newCounter').textContent = $('newText').value.length.toLocaleString('ar-OM') + ' / ٢٠٠٠';
+  };
+if ($('newForm'))
+  $('newForm').onsubmit = async (e) => {
   e.preventDefault();
   if ($('submitQuestion').disabled) return;
   $('submitQuestion').disabled = true;
@@ -1068,6 +1081,262 @@ $('newForm').onsubmit = async (e) => {
     $('submitQuestion').disabled = false;
   }
 };
+
+// ===== «اسأل في عشر ثوانٍ»: مربع السؤال أولًا في الواجهة العامة =====
+let askCategory = 'عام';
+function setAskCategory(value) {
+  askCategory = value || 'عام';
+  document.querySelectorAll('#askCategories .chip').forEach((n) => {
+    const active = n.dataset.category === askCategory;
+    n.classList.toggle('active', active);
+    n.setAttribute('aria-pressed', String(active));
+  });
+}
+function saveAskDraft() {
+  if (!$('askForm') || pendingNew) return;
+  write(
+    'newDraft',
+    JSON.stringify({ name: $('askName').value, note: $('askText').value, category: askCategory })
+  );
+}
+const SIMILAR_STOP = new Set([
+  'لم', 'أفهم', 'ما', 'معنى', 'إعراب', 'كيف', 'أكتب', 'في', 'من', 'إلى', 'على', 'أن', 'إن',
+  'هذا', 'هذه', 'هو', 'هي', 'عند', 'بعد', 'قبل', 'بين', 'غير', 'كل', 'أي', 'درس', 'سؤال',
+]);
+function similarQuestions() {
+  const box = $('similarBox'),
+    list = $('similarList');
+  if (!box) return;
+  const words = [
+    ...new Set(
+      $('askText').value
+        .replace(/[ً-ٰٟ]/g, '')
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length >= 3 && !SIMILAR_STOP.has(w))
+    ),
+  ];
+  if (!words.length) {
+    box.hidden = true;
+    return;
+  }
+  const scored = shown()
+    .filter((n) => n.lastRole === 'teacher' && n.isPublic)
+    .map((n) => {
+      const hay = [n.note, n.lastText, n.category].join(' ');
+      return { n, score: words.filter((w) => hay.includes(w)).length };
+    })
+    .filter((x) => x.score >= Math.min(2, words.length))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+  list.replaceChildren();
+  for (const { n } of scored) {
+    const b = el('button');
+    b.type = 'button';
+    b.append(document.createTextNode(String(n.note || '').slice(0, 140)));
+    const meta = el('span', 'similar-meta', ' · ' + (n.category || 'عام') + ' · أجاب الأستاذ');
+    b.append(meta);
+    b.onclick = () => openThread(n.id);
+    list.append(b);
+  }
+  box.hidden = !scored.length;
+}
+function maybeShowNotify() {
+  const card = $('notifyCard');
+  if (!card || ADMIN) return;
+  const owned = selected && vault[selected];
+  card.hidden = !(
+    owned &&
+    v4Features.emailNotify &&
+    !owned.notify &&
+    current &&
+    !current.archived
+  );
+  if (!card.hidden) status('notifyStatus', '');
+}
+if ($('askForm')) {
+  const saved = parse('newDraft', {});
+  $('askName').value = pendingNew?.name || saved.name || read('firstName') || '';
+  if ($('askName').value) {
+    $('askName').hidden = false;
+    $('askNameToggle').setAttribute('aria-expanded', 'true');
+    $('askNameToggle').textContent = 'اسمك الأول';
+  }
+  $('askText').value = pendingNew?.note || saved.note || '';
+  setAskCategory(pendingNew?.category || saved.category || 'عام');
+  $('askCounter').textContent = $('askText').value.length.toLocaleString('ar-OM') + ' / ٢٠٠٠';
+  freezeNew(!!pendingNew);
+  if (pendingNew) {
+    $('askSend').textContent = 'إعادة الإرسال دون تكرار';
+    status('askStatus', 'لم يتأكد وصول الإرسال السابق؛ سنستخدم المحاولة نفسها.', true);
+  }
+  prepareTicket().catch(() => {});
+  document.querySelectorAll('.chip.template').forEach(
+    (n) =>
+      (n.onclick = () => {
+        const text = $('askText');
+        if (!text.value.trim()) text.value = n.dataset.template;
+        else if (!text.value.startsWith(n.dataset.template.trim()))
+          text.value = n.dataset.template + text.value;
+        text.focus();
+        text.setSelectionRange(text.value.length, text.value.length);
+        text.dispatchEvent(new Event('input'));
+      })
+  );
+  document.querySelectorAll('#askCategories .chip').forEach(
+    (n) =>
+      (n.onclick = () => {
+        setAskCategory(n.dataset.category);
+        saveAskDraft();
+      })
+  );
+  $('askNameToggle').onclick = () => {
+    const show = $('askName').hidden;
+    $('askName').hidden = !show;
+    $('askNameToggle').setAttribute('aria-expanded', String(show));
+    $('askNameToggle').textContent = show ? 'اسمك الأول' : 'أضف اسمك الأول (اختياري)';
+    if (show) $('askName').focus();
+  };
+  $('askAttach').onclick = () => $('askImage').click();
+  $('askImage').onchange = () => previewFiles('askImage');
+  $('clearAskImage').onclick = () => {
+    $('askImage').value = '';
+    previewFiles('askImage');
+  };
+  let similarTimer;
+  $('askForm').oninput = () => {
+    $('askCounter').textContent = $('askText').value.length.toLocaleString('ar-OM') + ' / ٢٠٠٠';
+    saveAskDraft();
+    clearTimeout(similarTimer);
+    similarTimer = setTimeout(similarQuestions, 350);
+  };
+  $('askForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if ($('askSend').disabled) return;
+    if (!pendingNew && !$('askText').value.trim()) {
+      status('askStatus', 'اكتب سؤالك أولًا يا بطل.', true);
+      $('askText').focus();
+      return;
+    }
+    $('askSend').disabled = true;
+    status('askStatus', 'جارٍ إرسال السؤال…');
+    try {
+      if (!known) await loadThreads();
+      if (!pendingNew) {
+        pendingNew = {
+          requestId: uuid(),
+          secret: secret(),
+          name: $('askName').value.trim() || read('firstName') || 'طالب',
+          note: $('askText').value.trim(),
+          ...(await attachmentPayload($('askImage'))),
+          category: askCategory,
+          consent: true,
+          website: $('website').value,
+        };
+        write('pendingNew', JSON.stringify(pendingNew));
+      }
+      const p = pendingNew,
+        args = await ticketData();
+      const d = await request({ type: legacy ? 'add' : 'newThread', ...p, ...args });
+      const root = normalized({
+        id: d.id,
+        name: p.name,
+        note: p.note,
+        category: p.category,
+        reply: '',
+        date: new Date().toISOString(),
+        updated: new Date().toISOString(),
+        hasImage: !!p.image || !!p.images?.length,
+        chat: !legacy,
+        isPublic: !legacy,
+        lastRole: 'student',
+        count: 1,
+      });
+      vault[d.id] = { secret: p.secret, root };
+      const durable = saveVault();
+      if ($('askName').value.trim()) write('firstName', $('askName').value.trim());
+      pendingNew = null;
+      remove('pendingNew');
+      remove('newDraft');
+      ticket = '';
+      $('askImage').value = '';
+      previewFiles('askImage');
+      $('askText').value = '';
+      $('askCounter').textContent = '٠ / ٢٠٠٠';
+      $('similarBox').hidden = true;
+      freezeNew(false);
+      $('askSend').textContent = 'إرسال السؤال';
+      status('askStatus', '');
+      page = 1;
+      await loadThreads();
+      await openThread(d.id);
+      status(
+        'composeStatus',
+        durable
+          ? 'وصل سؤالك. يمكنك متابعته من هنا دون أي كود.'
+          : 'وصل سؤالك؛ تعذر حفظ صلاحية الرد بعد إغلاق هذا المتصفح.'
+      );
+      maybeShowNotify();
+    } catch (err) {
+      status(
+        'askStatus',
+        err.message + (pendingNew ? ' أعد الإرسال دون تعديل؛ لن تتكرر الرسالة.' : ''),
+        true
+      );
+      if (err.code === 'TICKET') ticket = '';
+      if (['VALIDATION', 'IMAGE'].includes(err.code)) {
+        pendingNew = null;
+        remove('pendingNew');
+        $('askSend').textContent = 'إرسال السؤال';
+      }
+      freezeNew(!!pendingNew);
+    } finally {
+      $('askSend').disabled = false;
+    }
+  };
+}
+if ($('notifyForm')) {
+  $('notifyDismiss').onclick = () => {
+    if (selected && vault[selected]) {
+      vault[selected].notify = 'dismissed';
+      saveVault();
+    }
+    $('notifyCard').hidden = true;
+  };
+  $('notifyForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const id = selected,
+      email = $('notifyEmail').value.trim();
+    if (!id || !vault[id]) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      status('notifyStatus', 'اكتب بريدًا إلكترونيًا صحيحًا.', true);
+      $('notifyEmail').focus();
+      return;
+    }
+    $('notifySend').disabled = true;
+    status('notifyStatus', 'جارٍ الحفظ…');
+    try {
+      await request({ type: 'notifyEmail', id, secret: vault[id].secret, email, device });
+      vault[id].notify = 'done';
+      saveVault();
+      $('notifyEmail').value = '';
+      status('notifyStatus', 'تم. سننبّهك بالبريد عند رد الأستاذ، وبريدك لا يظهر لأحد.');
+      setTimeout(() => {
+        if (selected === id) $('notifyCard').hidden = true;
+      }, 3500);
+    } catch (err) {
+      status(
+        'notifyStatus',
+        err.code === 'UNSUPPORTED'
+          ? 'تنبيه البريد يبدأ بعد تحديث خادم الأستاذ؛ تابع سؤالك من هذا الجهاز.'
+          : err.message,
+        true
+      );
+    } finally {
+      $('notifySend').disabled = false;
+    }
+  };
+}
+
 function resetAdmin() {
   token = '';
   clearImage();
@@ -1091,10 +1360,10 @@ function resetAdmin() {
   $('password').value = '';
   $('password').focus();
 }
-$('showPassword').onclick = () => {
+if ($('showPassword')) $('showPassword').onclick = () => {
   $('password').type = $('password').type === 'password' ? 'text' : 'password';
 };
-$('loginForm').onsubmit = async (e) => {
+if ($('loginForm')) $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   if ($('loginButton').disabled) return;
   $('loginButton').disabled = true;
@@ -1143,14 +1412,14 @@ $('closeImage').onclick = closeImage;
 document.addEventListener('keydown', (e) => {
   const overlay = !$('imageDialog').hidden
     ? $('imageDialog')
-    : !$('newDialog').hidden
+    : dialogOpen()
       ? $('newDialog')
-      : !$('loginGate').hidden
+      : $('loginGate') && !$('loginGate').hidden
         ? $('loginGate')
         : null;
   if (e.key === 'Escape') {
     if (!$('imageDialog').hidden) closeImage();
-    else if (!$('newDialog').hidden) closeNew();
+    else if (dialogOpen()) closeNew();
   }
   if (e.key === 'Tab' && overlay) {
     const nodes = [
@@ -1174,7 +1443,7 @@ setInterval(() => {
     !document.hidden &&
     selected &&
     !sending &&
-    $('newDialog').hidden &&
+    !dialogOpen() &&
     (!ADMIN || token) &&
     $('messages').scrollTop + $('messages').clientHeight >= $('messages').scrollHeight - 100
   )
@@ -1199,7 +1468,7 @@ if (!ADMIN) {
   const forget = el('button', 'btn soft', 'مسح بياناتي من الجهاز');
   forget.type = 'button';
   forget.onclick = () => {
-    if (sending || !$('newDialog').hidden) return;
+    if (sending || dialogOpen()) return;
     if (
       !confirm(
         'ستفقد صلاحية الرد على أسئلتك من هذا المتصفح وجميع المسودات المحلية. ستبقى الأسئلة المنشورة على الخادم. هل تتابع؟'
@@ -1285,7 +1554,7 @@ function showPinned(items) {
 // Foreground notification only: no sensitive data in push or service worker.
 let nextBatch = 0;
 async function checkOwnedReplies() {
-  if (ADMIN || ownedCheckBusy || document.hidden || !navigator.onLine || sending || !$('newDialog').hidden)
+  if (ADMIN || ownedCheckBusy || document.hidden || !navigator.onLine || sending || dialogOpen())
     return;
   ownedCheckBusy = true;
   try {
