@@ -244,3 +244,124 @@ body[data-mode='public'] .back:hover { border-color: var(--gold); }
 @media print {
   .ask-card, .list-card, .home-footer, .notify-card { display: none !important; }
 }
+
+/* ============================================================
+   مقياس سلس لين — الواجهة العامة فقط، في كل المقاسات
+   كان خط القراءة 21–25px والعنوان 36px والحاوية 980px وبطاقة
+   السؤال 104–153px، فبدت الصفحة ضخمة على الحاسوب والهاتف.
+   الآن عمود قراءة أهدأ وخطوط مريحة دون تصغير يضر القراءة
+   أو اللمس (أهداف اللمس 44px باقية)، ووضع القراءة الكبيرة
+   ما زال أكبر لمن اختاره. الإدارة لا تُحمّل هذا الملف.
+   ============================================================ */
+body[data-mode='public'] {
+  --reading-size: 18px;
+  --ui-size: 16px;
+  --secondary-size: 14px;
+  --title-size: 20px;
+}
+:root[data-reading='large'] body[data-mode='public'] {
+  --reading-size: 21px;
+  --ui-size: 17px;
+  --secondary-size: 15px;
+  --title-size: 22px;
+}
+body[data-mode='public'] .app {
+  width: min(840px, calc(100% - 32px));
+  max-width: 840px;
+  margin: 16px auto;
+}
+body[data-mode='public'] .app.is-open .conversation { height: calc(100dvh - 32px); }
+body[data-mode='public'] .brandbar,
+body[data-mode='public'] .chathead { min-height: 0; padding: 10px 16px; }
+.home .brandbar { padding: 10px 16px; gap: 10px; }
+.home .brand strong { font-size: 18px; line-height: 1.45; }
+.home .brand small { font-size: 12.5px; }
+.home .avatar.logo { width: 42px; height: 42px; font-size: 21px; }
+.ask-wrap { gap: 14px; padding: 16px 16px 8px; }
+.ask-card, .list-card { padding: 20px; border-radius: 20px; }
+.ask-card::before { font-size: 160px; top: -44px; }
+.ask-card h1 { font-size: clamp(24px, 3.2vw, 30px); margin-bottom: 4px; }
+.ask-sub { font-size: 15.5px; line-height: 1.8; margin-bottom: 12px; }
+.ask-box { border-radius: 16px; padding: 8px; }
+.ask-box textarea { font-size: 17px; line-height: 1.8; min-height: 74px; }
+.ask-send { padding: 10px 22px; font-size: 16px; min-height: 44px; }
+.chip-row { gap: 7px; margin-top: 12px; }
+.chip { padding: 6px 14px; font-size: 14px; min-height: 38px; }
+.ask-name-row { margin-top: 12px; }
+.ask-name-row input { padding: 8px 12px; font-size: 16px; }
+.similar { margin-top: 12px; padding: 12px 14px; }
+.list-card h2 { font-size: 20px; margin-bottom: 12px; }
+body[data-mode='public'] .searchbox input { height: 44px; font-size: 16px; }
+body[data-mode='public'] .filter { min-height: 40px; font-size: 14px; }
+body[data-mode='public'] .thread { min-height: 0; padding: 11px 12px; gap: 10px; }
+body[data-mode='public'] .thread .avatar { width: 40px; height: 40px; font-size: 15px; }
+body[data-mode='public'] .thread-name { font-size: 16px; line-height: 1.6; }
+body[data-mode='public'] .thread-text { font-size: 15px; line-height: 1.7; }
+body[data-mode='public'] .messages { gap: 10px; padding: 18px clamp(14px, 3vw, 34px); }
+body[data-mode='public'] .message { max-width: min(92%, 720px); padding: 11px 15px 8px; }
+body[data-mode='public'] .body-text { line-height: 1.85; }
+body[data-mode='public'] .chathead h1 { font-size: 18px; }
+body[data-mode='public'] .composer textarea { font-size: 17px; min-height: 46px; }
+body[data-mode='public'] .send { width: 46px; height: 46px; }
+.notify-card { padding: 14px 16px; }
+.notify-card p { margin-bottom: 10px; line-height: 1.8; }
+.notify-card input { padding: 10px 16px; font-size: 16px; }
+.notify-card .btn { padding: 10px 22px; min-height: 44px; }
+.home-footer { font-size: 13.5px; padding-bottom: 14px; }
+
+/* التابلت: عمود أضيق قليلًا وحشوات أخف */
+@media (max-width: 1050px) {
+  body[data-mode='public'] .app { width: min(800px, calc(100% - 24px)); margin: 12px auto; }
+  body[data-mode='public'] .app.is-open .conversation { height: calc(100dvh - 24px); }
+}
+
+/* الهاتف: ألين دون أن تصغر القراءة أو أهداف اللمس */
+@media (max-width: 760px) {
+  body[data-mode='public'] {
+    --reading-size: 17px;
+    --ui-size: 15.5px;
+    --secondary-size: 13px;
+    --title-size: 19px;
+  }
+  :root[data-reading='large'] body[data-mode='public'] {
+    --reading-size: 20px;
+    --ui-size: 17px;
+    --secondary-size: 14.5px;
+    --title-size: 21px;
+  }
+  body[data-mode='public'] .app { width: 100%; max-width: none; margin: 0; }
+  body[data-mode='public'] .app.is-open .conversation { height: var(--app-height, 100dvh); }
+  .home .brandbar { padding: 9px 12px; }
+  .home .brand strong { font-size: 17px; }
+  .home .brand small { font-size: 12px; }
+  .home .avatar.logo { width: 40px; height: 40px; font-size: 20px; }
+  .ask-wrap { padding: 12px 10px 4px; gap: 12px; }
+  .ask-card, .list-card { padding: 16px 14px; border-radius: 18px; }
+  .ask-card::before { font-size: 120px; top: -34px; }
+  .ask-card h1 { font-size: 24px; }
+  .ask-sub { font-size: 15px; line-height: 1.75; }
+  .ask-box textarea { font-size: 17px; min-height: 70px; }
+  .ask-send { padding: 10px 18px; font-size: 15.5px; }
+  .chip { padding: 7px 13px; font-size: 14px; min-height: 40px; }
+  .list-card h2 { font-size: 19px; }
+  body[data-mode='public'] .filter { min-height: 44px; }
+  body[data-mode='public'] .thread { padding: 10px 11px; }
+  body[data-mode='public'] .thread-name { font-size: 15.5px; }
+  body[data-mode='public'] .thread-text { font-size: 14.5px; }
+  body[data-mode='public'] .messages { padding: 12px 10px; }
+  body[data-mode='public'] .message { padding: 10px 12px 7px; }
+  body[data-mode='public'] .chathead h1 { font-size: 17px; }
+  body[data-mode='public'] .brandbar,
+  body[data-mode='public'] .chathead { padding: 8px 10px; }
+}
+
+/* الهواتف الضيقة */
+@media (max-width: 380px) {
+  .home .brand strong { font-size: 16px; }
+  .home .avatar.logo { width: 36px; height: 36px; font-size: 18px; }
+  .ask-card, .list-card { padding: 14px 12px; }
+  .ask-card h1 { font-size: 22px; }
+  .ask-sub { font-size: 14.5px; }
+  .chip { padding: 6px 11px; font-size: 13.5px; }
+  .ask-send { padding: 10px 14px; }
+}

@@ -1,4 +1,4 @@
-const CACHE = 'info-shell-v6-1';
+const CACHE = 'info-shell-v6-2';
 const SHELL = [
   './index.html',
   './assets/chat.css?v=6.0',
@@ -6,7 +6,7 @@ const SHELL = [
   './assets/upgrade.css?v=6.0',
   './assets/design.css?v=6.0',
   './assets/upgrade.js?v=6.0',
-  './assets/ask.css?v=6.1',
+  './assets/ask.css?v=6.2',
   './manifest.webmanifest',
   './assets/app-icon.svg',
   './assets/icon-180.png',
