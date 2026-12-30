@@ -52,7 +52,9 @@
     install.hidden = true;
   });
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) install.hidden = true;
-  document.querySelector('.brandbar')?.after(tools);
+  const footer = !admin && document.querySelector('.home-footer');
+  if (footer) footer.append(tools);
+  else document.querySelector('.brandbar')?.after(tools);
   const note = document.createElement('div');
   note.className = 'offline-note';
   note.setAttribute('role', 'status');

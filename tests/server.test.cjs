@@ -330,6 +330,135 @@ check('unverified file location stops deletion before changing rows', () => {
   };
   assert.equal(b.call({ type: 'deleteThread', id, token, version: 1 }).cleanupFailed, 1);
 });
+
+check('email notify: owner-only registration, one address, never exposed', () => {
+  const dev = b.uuid(),
+    sec = b.secret();
+  const r = b.call({
+    type: 'newThread',
+    device: dev,
+    ticket: b.ticket(dev),
+    requestId: b.uuid(),
+    secret: sec,
+    name: 'طالب',
+    note: 'ما إعراب كلمة العلم؟',
+  });
+  assert(r.success);
+  const qid = r.id,
+    email = 'Student.Test@Example.com';
+  assert.equal(b.legacy.cells[0][22], 'بريد التنبيه (سري)');
+  assert.equal(
+    b.call({ type: 'notifyEmail', id: qid, secret: b.secret(), email, device: dev }).code,
+    'NOT_FOUND'
+  );
+  assert.equal(
+    b.call({ type: 'notifyEmail', id: qid, secret: sec, email: 'not-an-email', device: dev }).code,
+    'VALIDATION'
+  );
+  assert(b.call({ type: 'notifyEmail', id: qid, secret: sec, email, device: dev }).success);
+  assert(b.call({ type: 'notifyEmail', id: qid, secret: sec, email, device: dev }).already);
+  assert.equal(
+    b.call({ type: 'notifyEmail', id: qid, secret: sec, email: 'other@example.com', device: dev }).code,
+    'VALIDATION'
+  );
+  const row = b.legacy.cells.find((row) => row[8] === qid);
+  assert.equal(row[22], 'student.test@example.com');
+  for (const payload of [
+    { type: 'threads' },
+    { type: 'threads', token },
+    { type: 'thread', id: qid },
+    { type: 'thread', id: qid, secret: sec },
+    { type: 'thread', id: qid, token },
+    { type: 'track', id: qid, secret: sec },
+    { type: 'ownedUpdates', items: [{ id: qid, secret: sec }] },
+  ])
+    assert(!JSON.stringify(b.call(payload)).includes('student.test@example.com'));
+  // Student follow-up sends nothing; teacher reply sends exactly one mail.
+  const before = b.mail.length;
+  assert(
+    b.call({
+      type: 'message', id: qid, secret: sec, device: dev, ticket: b.ticket(dev),
+      message: 'أقصد في جملة العلم نافع.', requestId: b.uuid(),
+    }).success
+  );
+  assert.equal(b.mail.length, before);
+  assert(
+    b.call({ type: 'message', id: qid, token, message: 'العلم مبتدأ مرفوع.', requestId: b.uuid() }).success
+  );
+  assert.equal(b.mail.length, before + 1);
+  const mail = b.mail[b.mail.length - 1];
+  assert.equal(mail.to, 'student.test@example.com');
+  assert.equal(mail.subject, 'ردّ الأستاذ خليل على سؤالك');
+  assert(mail.body.includes('#thread=' + qid));
+  assert(!mail.body.includes('العلم مبتدأ مرفوع'));
+  // A second teacher message inside 15 minutes does not mail again.
+  assert(
+    b.call({ type: 'message', id: qid, token, message: 'وعلامة رفعه الضمة.', requestId: b.uuid() }).success
+  );
+  assert.equal(b.mail.length, before + 1);
+  b.tick(16 * 60 * 1000);
+  assert(
+    b.call({ type: 'message', id: qid, token, message: 'هل وضحت الصورة؟', requestId: b.uuid() }).success
+  );
+  assert.equal(b.mail.length, before + 2);
+  // Daily cap stops further mail without failing the reply.
+  const dayKey = 'NOTIFY_COUNT_' + new b.context.Date().toISOString().slice(0, 10);
+  b.props.set(dayKey, '80');
+  b.tick(16 * 60 * 1000);
+  assert(
+    b.call({ type: 'message', id: qid, token, message: 'رد أخير.', requestId: b.uuid() }).success
+  );
+  assert.equal(b.mail.length, before + 2);
+  b.props.set(dayKey, '0');
+});
+check('email notify: legacy teacher reply also notifies', () => {
+  const dev = b.uuid(),
+    sec = b.secret();
+  const r = b.call({
+    type: 'add',
+    device: dev,
+    ticket: b.ticket(dev),
+    requestId: b.uuid(),
+    secret: sec,
+    name: 'طالب',
+    note: 'سؤال خاص قديم الأسلوب',
+    consent: false,
+  });
+  assert(r.success);
+  assert(
+    b.call({ type: 'notifyEmail', id: r.id, secret: sec, email: 'legacy@example.com', device: dev }).success
+  );
+  const before = b.mail.length,
+    version = b.call({ type: 'thread', id: r.id, token }).data.version;
+  assert(
+    b.call({ type: 'reply', token, id: r.id, version, reply: 'جواب خاص', published: false }).success
+  );
+  assert.equal(b.mail.length, before + 1);
+  assert.equal(b.mail[b.mail.length - 1].to, 'legacy@example.com');
+});
+check('email notify: registration is rate limited per thread', () => {
+  const dev = b.uuid(),
+    sec = b.secret();
+  const r = b.call({
+    type: 'newThread',
+    device: dev,
+    ticket: b.ticket(dev),
+    requestId: b.uuid(),
+    secret: sec,
+    name: 'طالب',
+    note: 'سؤال للحدود',
+  });
+  assert(r.success);
+  for (let i = 0; i < 5; i++)
+    assert(
+      b.call({ type: 'notifyEmail', id: r.id, secret: sec, email: 'limit@example.com', device: dev }).success
+    );
+  assert.equal(
+    b.call({ type: 'notifyEmail', id: r.id, secret: sec, email: 'limit@example.com', device: dev }).code,
+    'RATE_LIMIT'
+  );
+});
+
 check('logout revokes server authorization', () => {
   assert(b.call({ type: 'logout', token }).success);
   assert.equal(b.call({ type: 'threads', token }).code, 'AUTH');
