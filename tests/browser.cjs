@@ -89,6 +89,15 @@ const { chromium } = require('playwright-core'),
       );
       console.log(width, over);
       assert.deepEqual(over, []);
+      // مقياس سلس: عمود المحتوى وخط القراءة لا يعودان إلى الضخامة
+      assert(
+        await page.evaluate((w) => {
+          const app = document.getElementById('app').getBoundingClientRect(),
+            body = document.querySelector('.body-text');
+          return app.width <= 841 && (!body || parseFloat(getComputedStyle(body).fontSize) <= (w <= 760 ? 17.5 : 18.5));
+        }, width),
+        'oversized scale at width ' + width
+      );
       // زر العودة إلى الرئيسية ظاهر في كل المقاسات، لا على الهاتف فقط
       assert(
         await page.evaluate(() => {
@@ -145,6 +154,19 @@ const { chromium } = require('playwright-core'),
         getComputedStyle(document.getElementById('home')).display !== 'none' &&
         !!document.getElementById('askText').offsetParent &&
         !location.hash
+    );
+    // عنوان الرئيسية ومربع السؤال بمقياس لين على الحاسوب والهاتف
+    assert.equal(
+      await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.ask-card h1')).fontSize) <= 30),
+      true
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert(
+      await page.evaluate(
+        () =>
+          parseFloat(getComputedStyle(document.querySelector('.ask-card h1')).fontSize) <= 24 &&
+          parseFloat(getComputedStyle(document.getElementById('askText')).fontSize) >= 16
+      )
     );
     await page.click('[data-thread="' + askedId + '"]');
     await page.waitForSelector('#threadView:not([hidden]) article.message');
