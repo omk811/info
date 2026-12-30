@@ -89,6 +89,15 @@ const { chromium } = require('playwright-core'),
       );
       console.log(width, over);
       assert.deepEqual(over, []);
+      // زر العودة إلى الرئيسية ظاهر في كل المقاسات، لا على الهاتف فقط
+      assert(
+        await page.evaluate(() => {
+          const b = document.getElementById('backButton'),
+            r = b.getBoundingClientRect();
+          return getComputedStyle(b).display !== 'none' && r.width > 0 && r.height > 0;
+        }),
+        'back button hidden at width ' + width
+      );
     }
     await page.setViewportSize({ width: 720, height: 800 });
     await page.fill('#messageText', 'نص');
@@ -128,7 +137,23 @@ const { chromium } = require('playwright-core'),
     );
     assert.equal(b.mail.length, mailBefore + 1);
     assert.equal(b.mail[b.mail.length - 1].to, 'browser.test@example.com');
-    await page.evaluate(() => back());
+    // العودة إلى الرئيسية بزر الترويسة على مقاس حاسوب، ثم بزر رجوع المتصفح
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('#backButton');
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.getElementById('home')).display !== 'none' &&
+        !!document.getElementById('askText').offsetParent &&
+        !location.hash
+    );
+    await page.click('[data-thread="' + askedId + '"]');
+    await page.waitForSelector('#threadView:not([hidden]) article.message');
+    await page.goBack();
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.getElementById('home')).display !== 'none' &&
+        !document.getElementById('app').classList.contains('is-open')
+    );
     page.once('dialog', (dialog) => dialog.accept());
     await Promise.all([
       page.waitForEvent('load'),

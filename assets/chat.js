@@ -579,9 +579,11 @@ function composerState(canReply) {
     status('composeStatus', 'لم يتأكد وصول الإرسال السابق؛ اضغط إرسال لإعادة المحاولة دون تكراره.', true);
   }
 }
+let homeScrollY = 0;
 async function openThread(id, setHash = true) {
   if ($('deleteNoteBar')) $('deleteNoteBar').hidden = true;
   if (sending && selected !== id) return;
+  if (!ADMIN && !$('app').classList.contains('is-open')) homeScrollY = window.scrollY;
   selected = id;
   current = null;
   messages = [];
@@ -597,7 +599,12 @@ async function openThread(id, setHash = true) {
   status('serviceStatus', '');
   status('composeStatus', '');
   clearImage();
-  if (setHash) history.replaceState(null, '', '#thread=' + id);
+  if (setHash) {
+    // إدخال في سجل المتصفح حتى يعيد زر الرجوع/إيماءة الرجوع إلى الرئيسية لا خارج الصفحة
+    const target = '#thread=' + id;
+    if (location.hash === target) history.replaceState({ thread: id }, '', target);
+    else history.pushState({ thread: id }, '', target);
+  }
   renderList();
   $('messageText').value = drafts[id] || '';
   sizeInput();
@@ -717,6 +724,7 @@ function back() {
   $('messages').replaceChildren();
   clearImage();
   renderList();
+  if (!ADMIN) window.scrollTo(0, homeScrollY);
 }
 $('backButton').onclick = back;
 $('refreshButton').onclick = () => refreshThread(false);

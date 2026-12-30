@@ -16,6 +16,26 @@ body[data-mode='public'] .app.is-open .conversation {
   height: calc(100dvh - 40px);
   min-height: 420px;
 }
+/* المحادثة تحل محل الرئيسية في كل المقاسات، فزر العودة ظاهر دائمًا لا على الهاتف فقط */
+body[data-mode='public'] .back {
+  display: inline-flex;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 6px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--bar);
+  color: var(--bright);
+  font-weight: 800;
+}
+body[data-mode='public'] .back::after {
+  content: "الرئيسية";
+  font-size: 15px;
+  line-height: 1;
+}
+body[data-mode='public'] .back:hover { border-color: var(--gold); }
 .home .brandbar {
   display: flex;
   align-items: center;
